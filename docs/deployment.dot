@@ -1,0 +1,15 @@
+digraph deployment {
+ graph [rankdir=TB,bgcolor="white",pad=.3,nodesep=.45,ranksep=.45,label="TASK 3 · Blue–Green staging and rollback",labelloc=t,fontsize=20,fontname="Arial"];
+ node [shape=box,style="rounded,filled",fillcolor="#eef4fa",color="#527292",fontname="Arial",fontsize=11,margin=".15,.1"];
+ edge [color="#52667c",fontname="Arial",fontsize=10];
+ client [label="Client / automated smoke test\nlocalhost:8080"];
+ gateway [label="Nginx gateway\nOne stable endpoint"];
+ blue [label="BLUE · current stable release\nlocalhost:18081",fillcolor="#dceaff"];
+ green [label="GREEN · candidate release\nlocalhost:18082",fillcolor="#dcf4e3"];
+ pre [label="CI: build candidate Docker image\nDirect /health + /predict checks"];
+ post [shape=diamond,label="Post-switch health\nand smoke pass?",fillcolor="#fff4df"];
+ success [label="Keep new route\nRetain old release for rollback",fillcolor="#dcf4e3"];
+ rollback [label="Restore old route\nVerify stable /health + /predict\nRemove failed candidate",fillcolor="#fbe9e7"];
+ client -> gateway; gateway -> blue [label="Before switch / rollback"]; gateway -> green [label="After preflight passes"]; pre -> green [label="Preflight"]; green -> post [label="After switch"]; post -> success [label="Yes"]; post -> rollback [label="No"]; rollback -> gateway [style=dashed,constraint=false];
+ {rank=same;blue;green;}
+}

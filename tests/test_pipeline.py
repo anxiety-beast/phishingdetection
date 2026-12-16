@@ -1,0 +1,76 @@
+import pytest
+from scripts.prioritize import prioritize
+from scripts.risk import assess, read_tests, record_history, read_history
+from scripts import deploy
+
+
+def test_priority_previous_failure_then_dependency():
+    tests = ['tests/test_detector.py::test_a','tests/test_api.py::test_b','tests/test_pipeline.py::test_c']
+    result = prioritize(tests, ['app/detector.py'], {tests[2]: True})
+    assert result[0][0] == tests[2]
+    assert result[1][1] == result[2][1] == 20
+    assert len(result) == len(tests)
+
+
+def test_priority_direct_test_change():
+    rows = prioritize(['tests/test_detector.py::a','tests/test_api.py::b'], ['tests/test_detector.py'], {})
+    assert rows[0][0] == 'tests/test_detector.py::a' and rows[0][1] == 40
+
+
+def test_risk_failed_tests_block():
+    good = {'tests': 4, 'failures': 0, 'errors': 0, 'skipped': 0}
+    bad = dict(good, failures=1)
+    assert assess(['app/detector.py'], bad, [])['recommendation'].startswith('BLOCK')
+    assert assess(['app/detector.py'], bad, [])['risk_score'] > assess(['app/detector.py'], good, [])['risk_score']
+
+
+def test_risk_history(tmp_path):
+    path = tmp_path / 'history.json'
+    record_history('a', 'rolled_back', True, path)
+    good = {'tests': 4, 'failures': 0, 'errors': 0, 'skipped': 0}
+    assert assess([], good, read_history(path))['features']['recent_deployment_failure'] == 0
+    record_history('b', 'rolled_back', False, path)
+    assert assess([], good, read_history(path))['features']['recent_deployment_failure'] == 1
+
+
+def test_read_junit(tmp_path):
+    p = tmp_path / 'junit.xml'
+    p.write_text('<testsuites><testsuite tests="3" failures="1" errors="0" skipped="0"/></testsuites>')
+    assert read_tests(p)['failures'] == 1
+
+
+@pytest.mark.parametrize('failure', ['preflight', 'post-switch'])
+def test_rollback_orchestration(monkeypatch, tmp_path, failure):
+    # Unit-test orchestration with fake Docker/HTTP; real Docker demo is separate.
+    monkeypatch.setattr(deploy, 'STATE', tmp_path / 'state.json')
+    deploy.save_state('blue', 'v1')
+    events = []
+    monkeypatch.setattr(deploy, 'ensure_network', lambda: None)
+    monkeypatch.setattr(deploy, 'remove', lambda container: events.append(('remove', container)))
+    monkeypatch.setattr(deploy, 'route', lambda slot: events.append(('route', slot)))
+    monkeypatch.setattr(deploy, 'docker', lambda *args, **kw: events.append(args))
+    monkeypatch.setattr(deploy, 'smoke', lambda base: None)
+    monkeypatch.setattr(deploy, 'record_history', lambda *args: events.append(('history', *args)))
+    def fake_health(base, release, attempts=15):
+        if failure == 'preflight' and release == 'v2':
+            raise RuntimeError('candidate unavailable')
+        if failure == 'post-switch' and release == 'v2' and any(e[0] == 'stop' for e in events):
+            raise RuntimeError('candidate stopped')
+        return {'status': 'ok', 'release': release}
+    monkeypatch.setattr(deploy, 'health', fake_health)
+    assert deploy.deploy('demo', 'v2', broken=failure=='preflight', fail_after_switch=failure=='post-switch') == 2
+    assert deploy.read_state() == {'slot':'blue','release':'v1'}
+    if failure == 'post-switch':
+        assert ('route','green') in events and ('route','blue') in events
+    else:
+        assert not any(e[0] == 'route' for e in events)
+
+
+def test_successful_switch(monkeypatch, tmp_path):
+    monkeypatch.setattr(deploy, 'STATE', tmp_path / 'state.json')
+    deploy.save_state('blue', 'v1')
+    for fn in ('ensure_network', 'remove', 'route', 'docker', 'smoke', 'record_history'):
+        monkeypatch.setattr(deploy, fn, lambda *a, **kw: None)
+    monkeypatch.setattr(deploy, 'health', lambda *a, **kw: {'status':'ok'})
+    assert deploy.deploy('demo', 'v2') == 0
+    assert deploy.read_state() == {'slot':'green','release':'v2'}

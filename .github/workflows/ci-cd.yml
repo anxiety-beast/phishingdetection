@@ -1,0 +1,75 @@
+name: Phishing RL AI-assisted CI-CD
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  ci-cd:
+    runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore previous test and deployment history
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .pytest_cache
+            .ci/history.json
+          key: lab-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lab-history-${{ github.ref_name }}-
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Automated build
+        run: python -m compileall -q app scripts
+      - name: Prioritized automated regression tests
+        run: python -m pytest -v -s --junitxml=artifacts/junit.xml
+      - name: AI deployment risk assessment
+        if: ${{ always() && hashFiles('artifacts/junit.xml') != '' }}
+        run: python -m scripts.risk
+      - name: Build Docker image
+        if: ${{ success() && github.event_name != 'pull_request' }}
+        run: docker build -t phishing-rl:ci .
+      - name: Automated staging and rollback demonstration
+        if: ${{ success() && github.event_name != 'pull_request' }}
+        run: |
+          set -o pipefail
+          {
+            python -m scripts.deploy deploy --image phishing-rl:ci --release stable
+            python -m scripts.deploy deploy --image phishing-rl:ci --release candidate
+            python -m scripts.deploy status --expect candidate
+            set +e
+            python -m scripts.deploy deploy --image phishing-rl:ci --release faulty --fail-after-switch
+            result=$?
+            set -e
+            test "$result" -eq 2
+            python -m scripts.deploy status --expect candidate
+            echo 'Rollback demo passed'
+          } 2>&1 | tee artifacts/deployment.log
+      - name: Collect history
+        if: always()
+        run: |
+          mkdir -p artifacts
+          if [ -f .ci/history.json ]; then cp .ci/history.json artifacts/history.json; fi
+      - name: Save history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .pytest_cache
+            .ci/history.json
+          key: lab-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab-evidence
+          path: artifacts/
+      - name: Clean up staging containers
+        if: ${{ always() && github.event_name != 'pull_request' }}
+        run: python -m scripts.deploy cleanup
