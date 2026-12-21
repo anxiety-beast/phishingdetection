@@ -1,9 +1,0 @@
-Actual local validation (Python 3.13.5)
-============================== 35 passed in 0.58s ==============================
-First run: 1 failed, 34 passed (missing RL state-2 training coverage); fixed and rerun.
-Docker executable not available; Docker/Nginx and GitHub Actions not executed here.
-Prior-failure priority evidence:
-Test priority:
-  120 previous failure+dependency tests/test_detector.py::test_q_learning
-  20 dependency           tests/test_ai_generated.py::test_api_rejects_invalid_payload[body0]
-  20 dependency           tests/test_ai_generated.py::test_api_rejects_invalid_payload[body1]

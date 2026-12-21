@@ -1,6 +1,12 @@
 .venv/
 __pycache__/
 .pytest_cache/
-.ci/
-.staging/
-artifacts/
+.env
+data/
+models/
+reports/
+*.joblib
+*.ubj
+*.pkl
+*.csv
+*.zip

@@ -1,7 +1,0 @@
-.git
-.venv
-.pytest_cache
-.ci
-.staging
-artifacts
-**/__pycache__

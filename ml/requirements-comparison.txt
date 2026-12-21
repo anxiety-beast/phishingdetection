@@ -1,0 +1,2 @@
+-r requirements-baseline.txt
+xgboost-cpu==3.0.4
