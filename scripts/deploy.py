@@ -35,11 +35,24 @@ def remove(container):
     docker('rm', '-f', container, check=False)
 
 
+def wait_for_gateway(attempts=40):
+    """Docker can return while the nginx entrypoint is still initializing."""
+    for attempt in range(attempts):
+        result = docker('exec', GATEWAY, 'cat', '/run/nginx.pid', check=False)
+        pid = result.stdout.strip()
+        if result.returncode == 0 and pid.isdecimal() and int(pid) > 0:
+            return
+        if attempt + 1 < attempts:
+            time.sleep(0.25)
+    raise RuntimeError('Staging gateway did not publish a valid nginx PID in time')
+
+
 def route(slot):
     if docker('inspect', GATEWAY, check=False).returncode:
         docker('run', '-d', '--name', GATEWAY, '--network', NETWORK, '-p', '127.0.0.1:8080:80', 'nginx:alpine')
     else:
         docker('start', GATEWAY)
+    wait_for_gateway()
     config = f'server {{ listen 80; location / {{ proxy_pass http://{name(slot)}:8080; proxy_connect_timeout 2s; proxy_read_timeout 3s; }} }}\n'
     docker('exec', '-i', GATEWAY, 'sh', '-c', 'cat > /etc/nginx/conf.d/default.conf && nginx -t && nginx -s reload', data=config)
     print(f'Gateway routed to {slot}', flush=True)

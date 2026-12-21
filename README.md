@@ -1,7 +1,7 @@
 # Phishing Website Detection Using Reinforcement Learning
 ## SCD Lab Assignment 2 — Tasks 1, 2 and 3 only
 
-This self-contained module demonstrates the CI/CD requirements on a sample RL phishing detector. It is not a replacement for your trained project model. It uses a small synthetic dataset and a one-step Q-learning policy. The API never fetches submitted URLs. No cloud account, API key or real phishing sites are required. Python 3.10+ (3.12 in CI), Git, and Docker Desktop running Linux containers are required for all steps. The API and testing require Python only. GitHub Actions provides ephemeral staging on its hosted runner, not a persistent public deployment.
+This self-contained module demonstrates the CI/CD requirements on a sample RL phishing detector. It is not a replacement for your trained project model. It uses a small synthetic dataset and a one-step Q-learning policy. The API never fetches submitted URLs. No cloud account, API key or real phishing sites are required. Python 3.10+ (3.12 in CI), Git, and Docker Engine or Docker Desktop running Linux containers are required for staging. The API and testing require Python only. GitHub Actions provides ephemeral staging on its hosted runner, not a persistent public deployment.
 
 ## Ubuntu quick start
 
@@ -76,6 +76,8 @@ docker ps
 docker stats --no-stream
 ```
 
+The gateway waits for Nginx to write its process ID before validating and reloading the route. If the process ID stays unavailable, staging fails and the deployment script attempts to restore the previous release.
+
 Expected: stable starts blue, candidate switches to green, faulty starts blue then is intentionally stopped after gateway traffic has switched. Real HTTP health check fails, gateway switches back to green, and health and prediction smoke checks verify candidate. Exit 2 is intentional and means rollback verified. Exit 3 means rollback failed; do not treat it as success. Use `--broken` in place of `--fail-after-switch` for an optional preflight failure demonstration; the previous route never changes. One fixed gateway endpoint plus two slots allows a fast route reversal without rebuilding the old image. These demonstrations reuse one image with distinct release IDs; they verify mechanics, not differences between model versions.
 
 ### Run the actual GitHub Actions workflow (required for automated CI/CD)
@@ -95,4 +97,6 @@ Cleanup after taking screenshots:
 ```
 
 ## Validation and limitations
-The included suite was executed in the preparation environment; see `docs/validation.txt`. Docker is unavailable in that environment, so real Docker/Nginx and hosted GitHub Actions runs remain to be executed by you. Rollback orchestration was tested with mocked Docker and HTTP calls; actual API tests use a real local HTTP server. The risk model and RL model are illustrative, not production-validated. No real scaling or production deployment is claimed.
+Run `python -m pytest -q` to exercise the HTTP server and the deployment logic. Local tests simulate Docker operations, including delayed gateway startup. The push workflow runs Docker and Nginx on a temporary Ubuntu runner. To confirm recovery, look for `ROLLBACK VERIFIED` and `Rollback demo passed` in that run’s deployment log. The earlier local run in `docs/validation.txt` records the original baseline only.
+
+The deployment risk score uses synthetic history. The detector also uses synthetic training examples. Neither the test count nor a successful rollback measures accuracy on real-world URLs.

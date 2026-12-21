@@ -111,3 +111,46 @@ def test_failed_rollback_smoke_never_prints_verified(monkeypatch, tmp_path, caps
     output = capsys.readouterr().out
     assert 'ROLLBACK FAILED' in output
     assert 'ROLLBACK VERIFIED' not in output
+
+
+@pytest.mark.parametrize('exists', [False, True])
+def test_gateway_waits_for_nginx_before_reloading(monkeypatch, exists):
+    from subprocess import CompletedProcess
+
+    pids = iter([(1, ''), (0, ''), (0, '1\n')])
+    operations = []
+
+    def docker(*args, **kwargs):
+        if args[0] == 'inspect':
+            return CompletedProcess(args, 0 if exists else 1)
+        if args[-1] == '/run/nginx.pid':
+            operations.append('probe')
+            status, text = next(pids)
+            return CompletedProcess(args, status, stdout=text)
+        if args[0] == 'exec':
+            assert 'nginx -t && nginx -s reload' in args[-1]
+            assert 'phish-stage-green:8080' in kwargs['data']
+            operations.append('reload')
+        else:
+            operations.append(args[0])
+        return CompletedProcess(args, 0)
+
+    monkeypatch.setattr(deploy, 'docker', docker)
+    monkeypatch.setattr(deploy.time, 'sleep', lambda _: None)
+    deploy.route('green')
+    assert operations == ['start' if exists else 'run', 'probe', 'probe', 'probe', 'reload']
+
+
+def test_gateway_timeout_does_not_reload(monkeypatch):
+    from subprocess import CompletedProcess
+
+    def docker(*args, **kwargs):
+        assert args == ('exec', deploy.GATEWAY, 'cat', '/run/nginx.pid')
+        return CompletedProcess(args, 0, stdout='0\n')
+
+    sleeps = []
+    monkeypatch.setattr(deploy, 'docker', docker)
+    monkeypatch.setattr(deploy.time, 'sleep', sleeps.append)
+    with pytest.raises(RuntimeError, match='valid nginx PID'):
+        deploy.wait_for_gateway(attempts=3)
+    assert len(sleeps) == 2
