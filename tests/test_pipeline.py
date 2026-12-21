@@ -74,3 +74,40 @@ def test_successful_switch(monkeypatch, tmp_path):
     monkeypatch.setattr(deploy, 'health', lambda *a, **kw: {'status':'ok'})
     assert deploy.deploy('demo', 'v2') == 0
     assert deploy.read_state() == {'slot':'green','release':'v2'}
+
+
+@pytest.mark.parametrize('wrong_label', [False, True])
+def test_smoke_rejects_constant_or_inconsistent_predictor(monkeypatch, wrong_label):
+    import io
+    import json
+
+    sent = []
+
+    def request(req, timeout):
+        sent.append(json.loads(req.data)['url'])
+        result = {'label': 'legitimate', 'action': int(wrong_label and len(sent) == 2)}
+        response = io.BytesIO(json.dumps(result).encode())
+        response.status = 200
+        return response
+
+    monkeypatch.setattr(deploy.urllib.request, 'urlopen', request)
+    with pytest.raises(RuntimeError, match='phishing'):
+        deploy.smoke('http://127.0.0.1:8080')
+    assert sent == ['https://example.org', 'https://verify.example.test']
+
+
+def test_failed_rollback_smoke_never_prints_verified(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(deploy, 'STATE', tmp_path / 'state.json')
+    deploy.save_state('blue', 'v1')
+    for fn in ('ensure_network', 'remove', 'route', 'docker', 'record_history'):
+        monkeypatch.setattr(deploy, fn, lambda *a, **kw: None)
+    monkeypatch.setattr(deploy, 'health', lambda *a, **kw: {'status': 'ok'})
+
+    def fail_smoke(base):
+        raise RuntimeError('detector unavailable')
+
+    monkeypatch.setattr(deploy, 'smoke', fail_smoke)
+    assert deploy.deploy('demo', 'v2') == 3
+    output = capsys.readouterr().out
+    assert 'ROLLBACK FAILED' in output
+    assert 'ROLLBACK VERIFIED' not in output

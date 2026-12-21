@@ -5,6 +5,7 @@ import subprocess
 DEPENDENCIES = {
     'tests/test_detector.py': ('app/detector.py',),
     'tests/test_api.py': ('app/server.py', 'app/detector.py', 'conftest.py'),
+    'tests/test_http.py': ('app/server.py', 'app/detector.py', 'scripts/deploy.py'),
     'tests/test_ai_generated.py': ('app/server.py', 'app/detector.py', 'conftest.py'),
     'tests/test_pipeline.py': ('scripts/', '.github/workflows/', 'Dockerfile', 'conftest.py'),
 }

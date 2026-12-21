@@ -59,10 +59,20 @@ def health(base, release, attempts=15):
 
 
 def smoke(base):
-    req = urllib.request.Request(base + '/predict', data=b'{"url":"https://example.org"}', headers={'Content-Type':'application/json'})
-    with urllib.request.urlopen(req, timeout=3) as response:
-        if response.status != 200 or json.load(response)['action'] != 0:
-            raise RuntimeError('Prediction smoke test failed')
+    """Check both decisions. A detector stuck on one label must fail staging."""
+    for url, label, action in (
+        ('https://example.org', 'legitimate', 0),
+        ('https://verify.example.test', 'phishing', 1),
+    ):
+        req = urllib.request.Request(
+            base + '/predict', data=json.dumps({'url': url}).encode(),
+            headers={'Content-Type': 'application/json'},
+        )
+        with urllib.request.urlopen(req, timeout=3) as response:
+            result = json.load(response)
+            if (response.status != 200 or not isinstance(result, dict)
+                    or result.get('label') != label or result.get('action') != action):
+                raise RuntimeError(f'Prediction smoke test failed for {label} fixture')
 
 
 def read_state():
@@ -110,8 +120,9 @@ def deploy(image, release, broken=False, fail_after_switch=False):
             if old:
                 if switched:
                     route(old['slot'])
-                print('ROLLBACK VERIFIED:', health(PUBLIC, old['release']), flush=True)
+                restored = health(PUBLIC, old['release'])
                 smoke(PUBLIC)
+                print('ROLLBACK VERIFIED:', restored, flush=True)
             else:
                 remove(GATEWAY)
             remove(name(slot))
