@@ -26,7 +26,8 @@ from ml.src.prepare_groups import sha256_file
 
 
 DIAG = base.DIAGNOSTIC_THRESHOLD
-DEPENDENCIES = {**base.REQUIRED, "xgboost-cpu": "3.0.4"}
+XGB_PACKAGE = "xgboost" if sys.platform == "win32" else "xgboost-cpu"
+DEPENDENCIES = {**base.REQUIRED, XGB_PACKAGE: "3.0.4"}
 RF = dict(n_estimators=120, min_samples_leaf=2, max_features="sqrt",
           max_depth=18, random_state=42, n_jobs=4)
 XGB = dict(n_estimators=180, learning_rate=0.08, max_depth=5, min_child_weight=4,
@@ -218,7 +219,7 @@ def fit_and_compare(stage, X, normalized, y, groups, ids, fold_ids, eligible,
 def run(root):
     root = Path(root).resolve()
     versions = {package: metadata.version(package) for package in DEPENDENCIES}
-    if versions != DEPENDENCIES or xgb.__version__ != versions["xgboost-cpu"]:
+    if versions != DEPENDENCIES or xgb.__version__ != versions[XGB_PACKAGE]:
         raise ValueError("Use the versions in ml/requirements-comparison.txt.")
     print("Verifying training features and saved baseline folds...", flush=True)
     X, y, groups, ids, _, fingerprint = base.load_training(root)
