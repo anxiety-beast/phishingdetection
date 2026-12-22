@@ -18,6 +18,8 @@ foreach ($step in 'dataset','prepare_data','prepare_groups','prepare_splits','bu
     & $python -m "ml.src.$step"
     if ($LASTEXITCODE -ne 0) { throw "Stopped at $step" }
 }
+& $python -m ml.src.reliability
+if ($LASTEXITCODE -ne 0) { throw "Reliability report failed" }
 Get-Content models/comparison_v1/summary.txt
 ```
 
@@ -39,10 +41,17 @@ python -m ml.src.prepare_splits
 python -m ml.src.build_features
 python -m ml.src.train_baselines
 python -m ml.src.compare_models
+python -m ml.src.reliability
 cat models/comparison_v1/summary.txt
 ```
 
 Only dependency installation and the dedicated dataset download need internet access. The downloader verifies the archive and CSV against the reference checksums. If you already have the original CSV, put it at `data/raw/PhiUSIIL_Phishing_URL_Dataset.csv`. The downloader checks it without fetching another copy.
+
+## Read the reliability report
+
+Run `python -m ml.src.reliability` after comparison. It checks the comparison JSON and prediction CSV against the run manifest. The local file `reports/reliability_v1.json` contains aggregate training validation results. Each fold has counts of missed phishing links and false alarms at the existing diagnostic cutoff.
+
+Expected calibration error (ECE) groups scores into ten equal intervals, including 1 in the last interval. It averages the absolute gap between mean score and observed phishing fraction, weighted by interval size. Lower is better for this sample. Check bin counts and worst-fold results before interpreting a small average gap. No calibration, policy or final test data is read.
 
 ## How the experiment works
 
