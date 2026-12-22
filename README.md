@@ -2,6 +2,27 @@
 
 CyberShield learns from the text of a web address. It never opens a submitted link, resolves its hostname, or downloads its page. This repository contains an offline machine learning experiment.
 
+## Run on Windows 11
+
+Open PowerShell in this branch's project folder with 64-bit Python 3.12 installed. No virtual environment activation or Ubuntu installation is needed.
+
+```powershell
+py -3.12 -m venv .venv
+if ($LASTEXITCODE -ne 0) { throw "Cannot create Python environment" }
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install -r ml/requirements-comparison.txt
+if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed" }
+& $python -m unittest discover -s ml/tests -v
+if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
+foreach ($step in 'dataset','prepare_data','prepare_groups','prepare_splits','build_features','train_baselines','compare_models') {
+    & $python -m "ml.src.$step"
+    if ($LASTEXITCODE -ne 0) { throw "Stopped at $step" }
+}
+Get-Content models/comparison_v1/summary.txt
+```
+
+Windows installs the standard XGBoost wheel. The comparison still requests CPU execution. Use a fresh checkout for a new experiment to preserve earlier outputs.
+
 ## Reproduce the comparison on Ubuntu
 
 From the repository root, use Python 3.12 and a fresh virtual environment.
