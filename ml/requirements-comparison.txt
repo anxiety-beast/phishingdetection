@@ -1,2 +1,3 @@
 -r requirements-baseline.txt
-xgboost-cpu==3.0.4
+xgboost-cpu==3.0.4; sys_platform != "win32"
+xgboost==3.0.4; sys_platform == "win32"
