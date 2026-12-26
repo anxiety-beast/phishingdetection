@@ -81,3 +81,24 @@ Data credit — Arvind Prasad and Shalini Chandra (2024), [PhiUSIIL Phishing URL
 After comparison, run `python -m ml.src.deep_links`. This offline pilot pairs 16 manually reviewed documentation URLs from eight sites with matching root URLs and scores both using normalized XGBoost at 0.5. The source list lives in `ml/src/deep_links.py`. No URLs are fetched. The script checks training membership only and leaves all holdouts untouched.
 
 In `reports/deep_links_v1.json`, compare `only_deep_flagged` with `only_home_flagged`. Each homepage counts once per pair. The rate is the fraction of documentation pages flagged within each training overlap group. An empty group has null rate. These examples are correlated, narrow in scope and reserved for diagnostics. Keep them out of training. A representative evaluation still needs independently reviewed content from other sectors including ordinary query URLs.
+
+## Version 2 · domain-separated experiment
+
+Start from this branch with the original grouped CSV, locked train split and comparison dependencies. The steps leave all V1 outputs intact.
+
+```bash
+python -m unittest discover -s ml/tests -v
+python -m ml.src.v2_data
+python -m ml.src.v2_train
+python -m ml.src.v2_summary
+```
+
+The builder downloads a [pinned copy of malicious_phish.csv](https://huggingface.co/samikhan121/phishing-datasets/blob/ec55f598319c220fc5e3d418d94cc3d97f7d6dfd/Train/malicious_phish.csv) and checks SHA-256. It never visits listed addresses. Treat URLs as untrusted text and labels as historical observations. Keep raw data, matrices and models local. Review source terms before redistribution.
+
+- External selection drops all domains from the original grouped corpus and documentation pilot. Only benign and phishing labels are used. The builder discards conflicting labels, removes duplicate keys and caps each new domain at 100 URLs.
+- Both sources get a common HTTPS representation because many records lack schemes. This removes scheme and fragment information. Original training keys that collide after normalization are deduplicated or dropped on disagreement at fit time. The eight pilot domains are excluded from training.
+- Domain hashing assigns new groups approximately 70/15/15 to training, sigmoid calibration and validation. Only the original training partition joins fitting. Existing calibration, policy and test split files are left alone. Validation covers a single historical source and does not establish performance on current traffic.
+- The trainer generates 44 features, fits three classifiers and saves each model with its sigmoid calibrator in `models/experiment_v2/`. The report contains raw and adjusted metrics at a fixed diagnostic threshold of 0.5. Query rows are a subset of deep links. The documentation pilot is a regression check, not an independent test.
+- If interrupted, check whether `data/processed/v2/manifest.json` exists. If so, resume with the training command. Completed model directories are preserved. Never load untrusted joblib files.
+
+[Recorded validation results](docs/v2_validation.json) cover 44,423 URLs from 20,509 new validation domains. Training used 357,516 rows including 134,520 new benign deep links. At 0.5, calibrated Random Forest missed 4,846 of 9,852 phishing examples. Do not deploy these models or interpret a low score as assurance of safety.
