@@ -75,3 +75,9 @@ The reference split uses seed 42 and retains 234,664 rows from 175,500 domain gr
 The legitimate training examples are all homepages. The benchmark cannot establish a false-positive rate for legitimate articles, search results or other deep links. A low model score cannot establish safety. Keep raw data, reports containing row-level information and generated models out of Git.
 
 Data credit — Arvind Prasad and Shalini Chandra (2024), [PhiUSIIL Phishing URL (Website)](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset), UCI Machine Learning Repository, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This project remaps labels, filters and deduplicates the records, groups domains and derives features from URL text.
+
+## Check legitimate deep links
+
+After comparison, run `python -m ml.src.deep_links`. This offline pilot pairs 16 manually reviewed documentation URLs from eight sites with matching root URLs and scores both using normalized XGBoost at 0.5. The source list lives in `ml/src/deep_links.py`. No URLs are fetched. The script checks training membership only and leaves all holdouts untouched.
+
+In `reports/deep_links_v1.json`, compare `only_deep_flagged` with `only_home_flagged`. Each homepage counts once per pair. The rate is the fraction of documentation pages flagged within each training overlap group. An empty group has null rate. These examples are correlated, narrow in scope and reserved for diagnostics. Keep them out of training. A representative evaluation still needs independently reviewed content from other sectors including ordinary query URLs.
